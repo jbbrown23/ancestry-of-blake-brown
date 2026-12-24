@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>The Ancestry of James Blake Brown</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,400&display=swap" rel="stylesheet">
 <style>:root{
   --paper:#ffffff; --paper-2:#f4f4f1; --ink:#111110; --soft:#5d5d58; --rule:#dededa;
   --oxblood:#c23a1c; --gold:#c23a1c; --gold-lit:#ff8660; --night:#0f0f0e; --night-2:#1c1c1a; --bone:#f4f4f1;
@@ -489,6 +489,9 @@ h1,h2,h3,h4{font-weight:600;letter-spacing:-.025em}
 .mom .record .zoom img{display:block;width:100%;height:auto;border:1px solid var(--rule)}
 .mom .record figcaption{padding-right:0}
 @media(max-width:860px){.mom .record{margin-bottom:72px}}
+
+/* names */
+strong.pn,#mom .prose b,#dad .prose b{font-weight:700}
 </style>
 </head>
 <body>
@@ -1306,6 +1309,52 @@ $$('main > section').forEach(s => seen.observe(s));
     zoom(pinch.w * gap(t) / pinch.d, (t[0].clientX + t[1].clientX) / 2 - s.left, (t[0].clientY + t[1].clientY) / 2 - s.top);
   }, {passive: false});
   stage.addEventListener('touchend', e => { if (e.touches.length < 2) pinch = null; }, {passive: true});
+})();
+
+/* ---------- people's names in bold, in the written passages ---------- */
+(() => {
+  const given = new Set(['James', 'Blake', 'Clyde', 'Peggy', 'Tammy', 'Kemo', 'Jabo', 'Robert', 'Brett', 'Gaylon', 'Charlie', 'Jannett']);
+  const seen = new Set();
+  const walkData = o => {
+    if (!o || typeof o !== 'object' || seen.has(o)) return; seen.add(o);
+    if (typeof o.name === 'string') { const f = o.name.split(' ')[0]; if (/^[A-ZÀ-Ý][a-zà-ÿ’'\-]+$/.test(f)) given.add(f); }
+    Object.values(o).forEach(walkData);
+  };
+  walkData(DATA);
+  // words that are also places or months, never a person on their own
+  ['Virginia', 'Carolina', 'Georgia', 'Franklin', 'Lincoln', 'Marion', 'Pike', 'May', 'June', 'Isle', 'Saint', 'The', 'New', 'La', 'Grand'].forEach(w => given.delete(w));
+  const word = '(?:[A-ZÀ-Ý][A-Za-zÀ-ÿ\\-]*(?:[’\'][A-ZÀ-Ý][a-zà-ÿ]+)?)';
+  const link = `(?: (?:[A-Z]\\.|“[^”]{1,20}”|"[^"]{1,20}"|(?:dit |de |de La |La |Le )?${word})(?: (?:Sr|Jr)\\.)?)`;
+  const re = new RegExp(`(?<![A-Za-zÀ-ÿ])(${[...given].sort((a, b) => b.length - a.length).join('|')})(?![A-Za-zÀ-ÿ])${link}*`, 'g');
+  const place = /^ (County|Station|Chapel|Cemetery|Parish|High|Country|Street|River|Bay|Parishes|District)\b/;
+  const scopes = '#foreword p, #mom .prose p, #mom .ledger div, #mom .aside-box, #dad .prose p, #dad .ledger div, #dad .aside-box, #dad .pullquote, #persons p, #persons .rumour p, #open li p, #open li h4, #lives .bio p';
+  const skip = 'strong.pn, b, h1, h2, h3, .clipping, figcaption, button, a, .meta, .kids';
+  const bold = () => document.querySelectorAll(scopes).forEach(el => {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), nodes = [];
+    while (walker.nextNode()) if (!walker.currentNode.parentElement.closest(skip)) nodes.push(walker.currentNode);
+    nodes.forEach(node => {
+      const text = node.nodeValue, parts = []; let last = 0, m;
+      re.lastIndex = 0;
+      while ((m = re.exec(text))) {
+        let name = m[0].replace(/ (County|Station|Chapel|Cemetery|Parish|High)\b.*$/, '');
+        if (name !== m[0] && !name.includes(' ')) continue;
+        if (name === 'John Deere') continue;                 // the tractor
+        name = name.replace(/(?<=Brown) Hugh$/, '');          // "Robert Marshall Brown Hugh\u2019s son"
+        if (place.test(text.slice(m.index + m[0].length))) continue;
+        const s = document.createElement('strong'); s.className = 'pn'; s.textContent = name;
+        parts.push(text.slice(last, m.index), s); last = m.index + name.length;
+      }
+      if (parts.length) node.replaceWith(...parts, text.slice(last));
+    });
+  });
+  bold();
+  let queued = false;
+  const watch = new MutationObserver(() => {
+    if (queued) return; queued = true;
+    requestAnimationFrame(() => { watch.disconnect(); bold(); start(); queued = false; });
+  });
+  const start = () => ['#catalog', '#lives'].forEach(q => { const t = document.querySelector(q); if (t) watch.observe(t, {childList: true, subtree: true}); });
+  start();
 })();
 
 </script>
